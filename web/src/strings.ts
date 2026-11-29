@@ -1385,6 +1385,9 @@ export const RULES = {
   ask: "Change <rule>?",
   now: "Change now",
   later: "Change in 14 days",
+  // A held line past its first five apps (#327): how many more, and the button that names them all in place.
+  andMore: " and <n> more",
+  showAll: "Show all <n>",
   checking: "Checking what this blocks…",
   // Each names the gate its rule's preview judges (#330): preview, production, or both at once.
   held: { preview: "could not reach preview today:", production: "could not promote today:", both: "could not reach preview or production today:" },
