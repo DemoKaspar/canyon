@@ -22,18 +22,19 @@ named() {
   missing=$(cd "$repo" && go run ./internal/tools/kindimages "$@" | comm -23 - <(listed "$scope"))
   [ -z "$missing" ] || { echo "platform.sh: .github/kind/images.txt lacks, under $scope: $(echo $missing)" >&2; return 1; }
 }
-# pull scope: each image the list has under scope, into the kind node before anything runs it, each pull ended after 90 s
-# and tried three times: a registry that stalls costs a retry, never the 5 minutes a rollout waits (#311)
+# pull scope: each image the list has under scope, into the kind node before anything runs it, each pull ended after
+# its time box, 90 s unless the list gives one, and tried three times: a registry that stalls costs a retry, never the
+# 5 minutes a rollout waits (#311)
 pull() {
-  local image i
-  for image in $(listed "$1"); do
+  local image box i
+  while read -r image box; do
     for i in 1 2 3; do
-      docker exec kind-control-plane timeout 90 crictl pull "$image" >/dev/null && continue 2
-      echo "platform.sh: pulling $image, try $i of 3, did not finish" >&2
+      docker exec kind-control-plane timeout "${box:-90}" crictl pull "$image" >/dev/null </dev/null && continue 2
+      echo "platform.sh: pulling $image, try $i of 3, did not finish in ${box:-90} s" >&2
     done
     echo "platform.sh: could not pull $image" >&2
     return 1
-  done
+  done < <(awk -v scope="$1" '$1 == scope { print $2, $3 }' "$repo/.github/kind/images.txt" | sort -u)
 }
 fetch https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.3/standard-install.yaml \
   356c2b8e286a964dc20995435659ad1095386329974793af10bbfe3eff977fe5 "$work/gateway-api.yaml"
@@ -43,10 +44,12 @@ fetch https://github.com/external-secrets/external-secrets/releases/download/hel
   4b584136b7311c0af8c8719d377cc5b1a7ef12c2de18f1fdb30614eab75bdeb3 "$work/external-secrets.tgz"
 
 helm template external-secrets "$work/external-secrets.tgz" -n external-secrets >"$work/external-secrets.yaml"
-named platform "$work/cnpg.yaml" "$work/external-secrets.yaml"
+named platform "$work/cnpg.yaml" "$work/external-secrets.yaml" "$repo/.github/kind/cnpg-config.yaml"
 pull platform
 
 kubectl apply --server-side -f "$work/gateway-api.yaml" >/dev/null
+kubectl create namespace cnpg-system >/dev/null
+kubectl apply -f "$repo/.github/kind/cnpg-config.yaml" >/dev/null # before the operator, which reads it as it starts
 kubectl apply --server-side -f "$work/cnpg.yaml" >/dev/null
 helm install external-secrets "$work/external-secrets.tgz" -n external-secrets --create-namespace --wait --timeout 5m >/dev/null
 kubectl -n cnpg-system rollout status deploy/cnpg-controller-manager --timeout=5m
