@@ -52,7 +52,7 @@ Out of the box, two checks are Blocking: they stop the promotion until they pass
 nothing. [Approved stacks only](/rules/stack.blessed/) and
 [Every app has an owner](/rules/owner.required/). Your org decides which block, and can place other
 rules before production too; those show up in the same list
-([Set guardrails](/org/guardrails/#pipeline)).
+([Set guardrails](/org/guardrails/#rules)).
 
 ## Promote
 
@@ -120,7 +120,7 @@ canyon deploy --env prod --yes
 
 ## When your org has a person approve production
 
-An admin can turn on **A person approves each promotion to production, here in Canyon**, in Settings › People & sign-in →
+An admin can turn on **A person approves each promotion to production, here in Canyon**, in Settings › People →
 Production. It needs sign-in on. Then `canyon deploy --env prod` promotes nothing itself. It sends
 a promotion request and prints a link to it, a code, and how long the request lasts.
 
