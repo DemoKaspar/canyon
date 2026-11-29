@@ -247,7 +247,7 @@ func TestRunWaitsForEveryReplica(t *testing.T) {
 			}
 		}
 	}
-	// a holds a version later than any here and b the one before the env, both seen within replicaLive of the bound: a
+	// a holds a version later than any here and b the one before the env, both seen within runs.ReplicaLive of the bound: a
 	// that had to poll its way to the version within the bound would be behind itself on a slow runner, and named first
 	began := time.Now()
 	_, _, _, err := pipe.RunApp(ctx, "gr_8f2a", "claims-portal", "preview", image, runs.Egress{Via: "canyon"}, "")
@@ -321,11 +321,13 @@ func TestPolicyAnswersWhatEgressControlDecidesWith(t *testing.T) {
 
 	pullPolicy(t, base, "canyon-egress-b", "have="+versionOf(p)) // b holds the version before the refetch
 	h.exec(t, "INSERT INTO egress_replicas (replica, seen_at) VALUES ('canyon-egress-gone', now() - interval '2 days')")
+	// one a rollout replaced, last seen a minute ago: no longer live, so not listed, however young its row (#328)
+	h.exec(t, "INSERT INTO egress_replicas (replica, seen_at, current_at) VALUES ('canyon-egress-replaced', now() - interval '1 minute', now() - interval '1 minute')")
 	code, body, _ := do(t, h.dana, http.MethodGet, h.base+"/api/v1/egress", "")
 	egressShape(t, "setting_admin", lastBody)
 	replicas, _ := body["replicas"].([]any)
 	if code != 200 || len(replicas) != 3 {
-		t.Fatalf("the admin's read: %d %s, want the three replicas seen in the last day", code, lastBody)
+		t.Fatalf("the admin's read: %d %s, want the three replicas live now", code, lastBody)
 	}
 	a, b := replicas[0].(map[string]any), replicas[1].(map[string]any)
 	if a["replica"] != "canyon-egress-a" || a["have"] != versionOf(refetched) || a["current_at"] == nil || a["seen_at"] == nil {
