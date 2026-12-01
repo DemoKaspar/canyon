@@ -49,6 +49,41 @@ type statusRead struct {
 	// Platform is the platform row (design/PATCHING.md §8): the most pressing environment's patch state in words,
 	// nil where neither carries one, below contributor among them; json carries the states themselves.
 	Platform *platformLine `json:"-"`
+	// Needs is what needs a person (contracts/routes.md, *What needs a person*): the review row reads the failed need's
+	// why (#367); nil from a host before it.
+	Needs []statusNeed `json:"needs"`
+}
+
+// statusNeed is one need as the review row reads it: a failed run's reason and the file a failed start is missing.
+type statusNeed struct {
+	Kind   string `json:"kind"`
+	Reason string `json:"reason,omitempty"`
+	File   string `json:"file,omitempty"`
+}
+
+// failedShort is the dashboard's short line for a failed need, by its run's reason (D5; #367).
+var failedShort = map[string]string{
+	"build": "didn't build", "start": "didn't start", "detect": "Canyon couldn't tell how to build it",
+	"no_room": "Canyon ran out of room: deploy again", "scan_no_room": "Canyon ran out of room: deploy again",
+	"interrupted": "Canyon's review stopped: deploy again", "error": "Canyon's review stopped: deploy again", "model": "Canyon's review stopped: deploy again",
+	"image_gone": "its image is gone: deploy again",
+}
+
+// failedWords is why the review failed, from the read's failed need in the dashboard's words, lower-cased but for
+// Canyon's name (cli.md §6.1, amended for #367): "" where the read carries none.
+func failedWords(needs []statusNeed) string {
+	for _, n := range needs {
+		switch {
+		case n.Kind != "failed":
+			continue
+		case n.File != "":
+			return "didn't start: it needs a " + cell(n.File)
+		case failedShort[n.Reason] != "":
+			return failedShort[n.Reason]
+		}
+		return "its run failed"
+	}
+	return ""
 }
 
 // resource is one row of the project read's resources[] (contracts/routes.md): endpoint on provided alone.
@@ -588,7 +623,7 @@ func (a *app) renderStatus(name, host string, s statusRead, latest *runRow, now 
 	a.platformRow(s.Platform)
 	a.providedRows(s.Provided)
 	a.accessRow(s)
-	a.reviewRow(latest, s.Approved, now)
+	a.reviewRow(latest, s.Approved, failedWords(s.Needs), now)
 	a.outboundRow(s, now)
 	a.checklist(s.Receipt.withPatch(s.Envs["preview"]))
 	if s.HostWarning != "" && (s.Admin || s.SignInOff) { // where nobody signs in, whoever reads is the one who runs it
@@ -771,7 +806,7 @@ func (a *app) accessLine(s statusRead) string {
 	return line
 }
 
-func (a *app) reviewRow(latest *runRow, approved bool, now time.Time) {
+func (a *app) reviewRow(latest *runRow, approved bool, failed string, now time.Time) {
 	if latest == nil {
 		state, colour := a.gateCell("never_reviewed")
 		a.row("review", a.render.paint(colour, state))
@@ -787,6 +822,9 @@ func (a *app) reviewRow(latest *runRow, approved bool, now time.Time) {
 	}
 	state, colour := a.gateCell(gate)
 	counts := plural(latest.Blocking, "blocking finding", "blocking findings") + ", " + plural(latest.Warnings, "warning", "warnings")
+	if gate == "failed" && failed != "" { // why it failed, never the counts a failed run never has (#367)
+		counts = failed
+	}
 	a.row("review", a.render.paint(colour, state), counts, a.faint(a.ago(when, now))) // no run id: a person reads the version and the age (cli.md §6.1)
 }
 
@@ -981,8 +1019,11 @@ func (a *app) aiStatus(name, host string, s statusRead, latest *runRow, now time
 		}
 		word, _ := a.gateCell(gate)
 		_, word, _ = strings.Cut(word, " ") // the dashboard's word, without the glyph a person reads
-		review = word + " · " + plural(latest.Blocking, "blocking finding", "blocking findings") + ", " + plural(latest.Warnings, "warning", "warnings") +
-			" · run " + cell(latest.ID)
+		counts := plural(latest.Blocking, "blocking finding", "blocking findings") + ", " + plural(latest.Warnings, "warning", "warnings")
+		if why := failedWords(s.Needs); gate == "failed" && why != "" { // why it failed (#367)
+			counts = why
+		}
+		review = word + " · " + counts + " · run " + cell(latest.ID)
 		if when := cmp.Or(latest.EndedAt, latest.StartedAt); when != "" {
 			review += " (" + cell(when) + ")"
 		}
