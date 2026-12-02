@@ -1861,7 +1861,7 @@ describe("the app page", () => {
     const { container } = render(<App id="claims-portal" auth="oidc" />);
     await screen.findByText(BLOCKED);
     const bar = within(screen.getByRole("tablist", { name: S.appTabs }));
-    expect(bar.getAllByRole("tab").map((one) => one.textContent)).toEqual(["Overview", "Review1 blocking", "Outbound", "Secrets", "Access", "History", "Settings"]);
+    expect(bar.getAllByRole("tab").map((one) => one.textContent)).toEqual(["Overview", "Review1 blocking", `Outbound Beta${S.betaWhy}`, "Secrets", "Access", "History", "Settings"]);
     expect(bar.getByRole("tab", { name: "Overview" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("region", { name: "Where it stands" })).toBeDefined(); // above the tabs, on every one
     expect(screen.getByRole("region", { name: "Preview" })).toBeDefined();
@@ -2964,6 +2964,13 @@ describe("the app page's Outbound", () => {
       expect(within(await screen.findByRole("region", { name: "Outbound" })).getByRole("region", { name: "Preview outbound" })).toBeDefined();
     });
   }
+
+  // Outbound is beta, marked once, on its tab (the visual review), the sentence the tab's description.
+  it("marks the Outbound tab Beta, with what beta means", async () => {
+    server({ ...reads(() => page.status), ...outbound, ...reader("owner") });
+    render(<App tab="outbound" id="claims-portal" auth="oidc" />);
+    expect(await screen.findByRole("tab", { name: `Outbound ${S.beta}`, description: S.betaWhy })).toBeDefined();
+  });
 
   it("is neither read nor drawn for a read-only member", async () => {
     const sent = server({ ...outbound, "GET /api/v1/projects/claims-portal": { body: { project: { id: "claims-portal", name: "claims-portal", owners: [], owner_groups: [], summary: "x", claimable: false, access: { level: "viewer" } } } } });
